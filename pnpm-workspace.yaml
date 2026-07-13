@@ -1,0 +1,12 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Package yang boleh menjalankan build/postinstall script.
+# Prisma butuh ini buat download query engine; esbuild/sharp buat binary-nya.
+onlyBuiltDependencies:
+  - "@prisma/client"
+  - "@prisma/engines"
+  - prisma
+  - esbuild
+  - sharp

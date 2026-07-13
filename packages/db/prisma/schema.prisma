@@ -1,0 +1,99 @@
+// API Monitor — schema inti MVP.
+// Tenant = User (satu user punya banyak monitor). Team/organisasi bisa ditambah nanti.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+
+  monitors Monitor[]
+  channels NotificationChannel[]
+}
+
+enum MonitorMethod {
+  GET
+  POST
+  HEAD
+}
+
+enum MonitorStatus {
+  PENDING // belum pernah dicek
+  UP
+  DOWN
+  PAUSED
+}
+
+model Monitor {
+  id             String        @id @default(cuid())
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  url            String
+  method         MonitorMethod @default(GET)
+  intervalSec    Int           @default(300) // seberapa sering dicek
+  expectedStatus Int           @default(200)
+  timeoutMs      Int           @default(10000)
+  status         MonitorStatus @default(PENDING)
+  paused         Boolean       @default(false)
+  lastCheckedAt  DateTime?
+  createdAt      DateTime      @default(now())
+
+  checks    Check[]
+  incidents Incident[]
+
+  @@index([userId])
+}
+
+// Log tiap kali monitor di-ping.
+model Check {
+  id         String   @id @default(cuid())
+  monitorId  String
+  monitor    Monitor  @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+  ok         Boolean
+  statusCode Int?
+  responseMs Int?
+  error      String?
+  checkedAt  DateTime @default(now())
+
+  @@index([monitorId, checkedAt])
+}
+
+// Periode down (dibuka pas mulai down, ditutup pas pulih).
+model Incident {
+  id         String    @id @default(cuid())
+  monitorId  String
+  monitor    Monitor   @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+  cause      String?
+  startedAt  DateTime  @default(now())
+  resolvedAt DateTime?
+
+  @@index([monitorId])
+}
+
+enum ChannelType {
+  TELEGRAM
+  EMAIL
+  WEBHOOK
+}
+
+// Tujuan notifikasi milik user (chat id Telegram, email, atau URL webhook).
+model NotificationChannel {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      ChannelType @default(TELEGRAM)
+  target    String
+  createdAt DateTime    @default(now())
+
+  @@index([userId])
+}

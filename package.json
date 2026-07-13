@@ -1,0 +1,19 @@
+{
+  "name": "api-monitor",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@11.10.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "build": "pnpm -r build",
+    "web": "pnpm --filter web dev",
+    "worker": "pnpm --filter worker dev",
+    "db:generate": "pnpm --filter @api-monitor/db generate",
+    "db:push": "pnpm --filter @api-monitor/db push",
+    "db:migrate": "pnpm --filter @api-monitor/db migrate",
+    "db:studio": "pnpm --filter @api-monitor/db studio"
+  }
+}

@@ -1,0 +1,26 @@
+# deps
+node_modules/
+.pnpm-store/
+
+# env
+.env
+.env.*
+!.env.example
+
+# next
+apps/web/.next/
+apps/web/out/
+apps/web/next-env.d.ts
+
+# builds
+dist/
+build/
+*.tsbuildinfo
+
+# prisma
+packages/db/prisma/*.db
+
+# logs / os
+*.log
+.DS_Store
+Thumbs.db
