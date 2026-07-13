@@ -48,13 +48,24 @@ pnpm web       # http://localhost:3000
 pnpm worker
 ```
 
-Buka `http://localhost:3000/dashboard`, tambah monitor (mis. `https://example.com` interval 30 detik), lalu lihat worker mulai nge-ping di terminal.
+Buka `http://localhost:3000/login`, daftar akun, lalu tambah monitor (mis. `https://example.com` interval 30 detik) di `/dashboard` dan lihat worker mulai nge-ping di terminal.
+
+## Auth
+
+Pakai [Better Auth](https://better-auth.com) (self-host, data user di Postgres yang sama). Metode: **email + password** dan **Google OAuth**.
+
+- Isi `BETTER_AUTH_SECRET` (generate: `openssl rand -hex 32`) dan `BETTER_AUTH_URL` di `.env`.
+- Email+password langsung jalan tanpa setup tambahan.
+- Google OAuth opsional: bikin credentials di [Google Cloud Console](https://console.cloud.google.com/apis/credentials), isi `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`, lalu set `NEXT_PUBLIC_GOOGLE_ENABLED="true"`. Authorized redirect URI: `http://localhost:3000/api/auth/callback/google`.
+- **Verifikasi email wajib** untuk signup email+password (`requireEmailVerification`). **Reset password** via `/forgot-password`. Email dikirim via Resend kalau `RESEND_API_KEY` diisi (gratis di [resend.com](https://resend.com)); kalau kosong, link di-log ke console server (mode dev).
+
+`/dashboard` dan API `/api/monitors` wajib login; data monitor ter-scope per akun.
 
 ## Notifikasi Telegram (opsional)
 
 1. Chat [@BotFather](https://t.me/BotFather) → `/newbot` → salin token ke `TELEGRAM_BOT_TOKEN` di `.env`.
-2. Chat bot kamu sekali, lalu ambil chat id kamu (mis. lewat [@userinfobot](https://t.me/userinfobot)).
-3. Untuk sekarang, masukkan chat id sebagai `NotificationChannel` lewat Prisma Studio (`pnpm db:studio`) — tipe `TELEGRAM`, target = chat id. (UI buat ini belum dibuat.)
+2. Chat bot kamu sekali (`/start`), lalu ambil chat id kamu (mis. lewat [@userinfobot](https://t.me/userinfobot)).
+3. Buka halaman **Notifikasi** di app (`/notifications`), tempel chat id, klik **Tambah**, lalu **Tes** untuk memastikan bot bisa mengirim ke kamu.
 
 Kalau token kosong, worker cuma nge-log notif ke console — aman buat development.
 
@@ -68,14 +79,19 @@ Kalau token kosong, worker cuma nge-log notif ke console — aman buat developme
 | `pnpm db:migrate` | Bikin migration file (untuk produksi) |
 | `pnpm db:studio` | GUI lihat/edit data |
 
+## Billing (Midtrans)
+
+Paket **Free** (3 monitor, interval min 5 mnt) & **Pro** (Rp49rb/30 hari, 30 monitor, interval min 1 mnt). Model bayar-per-periode via QRIS/e-wallet (Snap), bukan auto-debit.
+
+- Isi `MIDTRANS_SERVER_KEY` + `MIDTRANS_CLIENT_KEY` (sandbox dulu) di `.env`. `MIDTRANS_IS_PRODUCTION="false"` untuk sandbox.
+- Set **Payment Notification URL** di dashboard Midtrans ke `<BETTER_AUTH_URL>/api/billing/webhook`. Untuk dev, ekspos localhost pakai tunnel (mis. ngrok) dan pakai URL itu.
+- Alur: `/billing` → Upgrade → Snap → plan jadi PRO 30 hari. Aktivasi lewat **dua jalur** (biar tak nyangkut kalau webhook telat/tak sampai): (1) webhook `settlement`/`capture` dengan signature diverifikasi, dan (2) **sync saat user balik** ke `/billing?order_id=...` — app query status transaksi langsung ke Midtrans. Ada juga tombol "Cek status pembayaran" (`/api/billing/confirm`) sebagai fallback manual. Semua idempotent. Plan efektif dihitung saat baca (cek expiry), tak perlu cron downgrade.
+- Untuk dev **tanpa tunnel**, jalur sync-on-return sudah cukup mengaktifkan PRO tanpa webhook.
+- Batas paket ditegakkan saat menambah monitor (jumlah & interval minimum).
+
 ## Yang belum ada (roadmap dekat)
 
-- **Auth beneran** — sekarang masih 1 "demo user" hardcoded (`apps/web/lib/auth.ts`).
-- **UI kelola notification channel** (sekarang lewat Prisma Studio).
-- Halaman detail monitor + grafik uptime/response time.
-- Pause/hapus monitor dari UI.
-- Status page publik yang bisa di-share.
-- Notifikasi WhatsApp + billing (Midtrans/Xendit, IDR + QRIS).
+- Notifikasi WhatsApp (butuh gateway berbayar: Fonnte/Wablas/WA Business API).
 - Pindahin scheduling dari single-loop ke queue (BullMQ + Redis) kalau monitor udah banyak.
 
 ## Deploy (nanti)

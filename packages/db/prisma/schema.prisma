@@ -10,14 +10,99 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// User dikelola Better Auth (field: name, email, emailVerified, image, timestamps).
+// Relasi domain (monitors, channels) + relasi auth (sessions, accounts) digabung di sini.
 model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  name      String?
-  createdAt DateTime @default(now())
+  id            String   @id
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+  slug          String?  @unique // slug status page publik
+  plan          PlanTier  @default(FREE)
+  planExpiresAt DateTime? // PRO aktif sampai kapan
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
+  // domain
   monitors Monitor[]
   channels NotificationChannel[]
+  payments Payment[]
+
+  // auth
+  sessions Session[]
+  accounts Account[]
+}
+
+enum PlanTier {
+  FREE
+  PRO
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  EXPIRED
+}
+
+// Satu transaksi pembayaran (upgrade PRO per periode).
+model Payment {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orderId   String        @unique // dikirim ke Midtrans
+  amount    Int // IDR
+  plan      PlanTier      @default(PRO)
+  status    PaymentStatus @default(PENDING)
+  createdAt DateTime      @default(now())
+  paidAt    DateTime?
+
+  @@index([userId])
+}
+
+model Session {
+  id        String   @id
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
 }
 
 enum MonitorMethod {
@@ -45,6 +130,7 @@ model Monitor {
   timeoutMs      Int           @default(10000)
   status         MonitorStatus @default(PENDING)
   paused         Boolean       @default(false)
+  isPublic       Boolean       @default(false) // tampil di status page publik
   lastCheckedAt  DateTime?
   createdAt      DateTime      @default(now())
 

@@ -31,7 +31,13 @@ export function MonitorForm() {
     setLoading(false);
 
     if (!res.ok) {
-      setError("Gagal menyimpan. Cek lagi input-nya (URL harus lengkap http/https).");
+      // 403 = batas paket; tampilkan pesan spesifik dari server.
+      const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+      const msg =
+        typeof body?.error === "string"
+          ? body.error
+          : "Gagal menyimpan. Cek lagi input-nya (URL harus lengkap http/https).";
+      setError(msg);
       return;
     }
 
@@ -39,13 +45,12 @@ export function MonitorForm() {
     router.refresh();
   }
 
-  const inputCls =
-    "rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-900";
+  const inputCls = "field";
 
   return (
     <form
       onSubmit={onSubmit}
-      className="grid grid-cols-1 gap-3 rounded-xl border border-neutral-200 bg-white p-4 sm:grid-cols-2 dark:border-neutral-800 dark:bg-neutral-900/50"
+      className="card grid grid-cols-1 gap-3 p-5 sm:grid-cols-2"
     >
       <div className="flex flex-col gap-1 sm:col-span-2">
         <label className="text-xs text-neutral-500">Nama</label>
@@ -96,17 +101,15 @@ export function MonitorForm() {
       </div>
 
       <div className="flex items-end">
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-700 disabled:opacity-50 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
-        >
+        <button type="submit" disabled={loading} className="btn-primary w-full">
           {loading ? "Menyimpan..." : "Tambah Monitor"}
         </button>
       </div>
 
       {error && (
-        <p className="text-sm text-red-500 sm:col-span-2">{error}</p>
+        <p className="rounded-lg bg-red-50 p-2.5 text-sm text-red-600 sm:col-span-2 dark:bg-red-950/30 dark:text-red-400">
+          {error}
+        </p>
       )}
     </form>
   );
