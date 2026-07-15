@@ -47,7 +47,7 @@ export default async function MonitorDetailPage({
     avg24,
     total7,
     up7,
-    incidents,
+    allIncidents,
   ] = await Promise.all([
     prisma.check.findMany({
       where: { monitorId: id },
@@ -62,12 +62,35 @@ export default async function MonitorDetailPage({
     }),
     prisma.check.count({ where: { monitorId: id, checkedAt: { gte: since7d } } }),
     prisma.check.count({ where: { monitorId: id, ok: true, checkedAt: { gte: since7d } } }),
+    // ambil semua incident (bukan cuma 10 terakhir) buat hitung MTTR/MTBF yang akurat
     prisma.incident.findMany({
       where: { monitorId: id },
-      orderBy: { startedAt: "desc" },
-      take: 10,
+      orderBy: { startedAt: "asc" },
     }),
   ]);
+
+  // list buat ditampilin: 10 terbaru, urut baru -> lama
+  const incidents = [...allIncidents].reverse().slice(0, 10);
+
+  // MTTR: rata-rata durasi incident yang udah resolved
+  const resolvedIncidents = allIncidents.filter((i) => i.resolvedAt);
+  const mttrMs =
+    resolvedIncidents.length > 0
+      ? resolvedIncidents.reduce(
+          (sum, i) => sum + (i.resolvedAt!.getTime() - i.startedAt.getTime()),
+          0,
+        ) / resolvedIncidents.length
+      : null;
+
+  // MTBF: rata-rata jarak antar mulainya incident (butuh minimal 2 incident)
+  let mtbfMs: number | null = null;
+  if (allIncidents.length >= 2) {
+    let totalGap = 0;
+    for (let i = 1; i < allIncidents.length; i++) {
+      totalGap += allIncidents[i].startedAt.getTime() - allIncidents[i - 1].startedAt.getTime();
+    }
+    mtbfMs = totalGap / (allIncidents.length - 1);
+  }
 
   // urut kronologis (lama → baru) buat chart
   const points: CheckPoint[] = [...recentChecks].reverse().map((c) => ({
@@ -84,6 +107,8 @@ export default async function MonitorDetailPage({
     { label: "Uptime 24 jam", value: pct(up24, total24) },
     { label: "Uptime 7 hari", value: pct(up7, total7) },
     { label: "Avg response (24j)", value: avgResp != null ? `${Math.round(avgResp)} ms` : "—" },
+    { label: "MTTR", value: mttrMs != null ? fmtDuration(mttrMs) : "—" },
+    { label: "MTBF", value: mtbfMs != null ? fmtDuration(mtbfMs) : "—" },
   ];
 
   return (
