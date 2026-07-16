@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@api-monitor/db";
 import { requireUser } from "@/lib/session";
 import { RoutesManager } from "./routes-manager";
+import { AutoApproveSettings } from "./auto-approve-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,11 @@ export default async function ProjectDetailPage({
         </p>
       </header>
 
+      <AutoApproveSettings
+        projectId={project.id}
+        initialPatterns={project.autoApprovePatterns}
+      />
+
       <RoutesManager
         baseUrl={project.baseUrl}
         routes={project.monitors.map((m) => ({
@@ -49,6 +55,8 @@ export default async function ProjectDetailPage({
           status: m.status,
           archived: m.archivedAt !== null,
           hasParam: (m.path ?? "").includes(":"),
+          expectedStatus: m.expectedStatus,
+          timeoutMs: m.timeoutMs,
         }))}
       />
     </main>

@@ -7,6 +7,7 @@ import { generateApiKey } from "@/lib/apikey";
 const patchSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   baseUrl: z.string().url().optional().or(z.literal("")),
+  autoApprovePatterns: z.string().trim().max(2048).optional().or(z.literal("")),
   rotateKey: z.literal(true).optional(),
 });
 
@@ -34,9 +35,17 @@ export async function PATCH(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const data: { name?: string; baseUrl?: string | null; apiKeyHash?: string; keyPrefix?: string } = {};
+  const data: {
+    name?: string;
+    baseUrl?: string | null;
+    autoApprovePatterns?: string | null;
+    apiKeyHash?: string;
+    keyPrefix?: string;
+  } = {};
   if (parsed.data.name !== undefined) data.name = parsed.data.name;
   if (parsed.data.baseUrl !== undefined) data.baseUrl = parsed.data.baseUrl || null;
+  if (parsed.data.autoApprovePatterns !== undefined)
+    data.autoApprovePatterns = parsed.data.autoApprovePatterns || null;
 
   // Rotasi key: invalidate key lama, kembalikan plaintext baru sekali.
   let newKey: string | undefined;

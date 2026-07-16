@@ -114,6 +114,9 @@ model Project {
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   name       String
   baseUrl    String? // host publik app mereka, mis. https://api.client.com
+  // Glob path (comma-separated) yang auto-aktif saat ditemukan, mis. "/api/v1/*,/health".
+  // Route berparam (":id") tetap wajib approve manual walau match — gak aman ditebak URL-nya.
+  autoApprovePatterns String?
   apiKeyHash String    @unique // SHA-256 dari apiKey
   keyPrefix  String // beberapa char awal apiKey buat identifikasi di UI (bukan rahasia)
   lastSeenAt DateTime? // terakhir kali package kirim ingest

@@ -34,6 +34,21 @@ function extractBearer(req: Request): string | null {
   return null;
 }
 
+// "*" = wildcard 1 segment. Cocokkan path against comma-separated pattern list.
+function matchesAutoApprove(path: string, patterns: string | null): boolean {
+  if (!patterns) return false;
+  return patterns
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .some((pattern) => {
+      const regex = new RegExp(
+        "^" + pattern.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*") + "$",
+      );
+      return regex.test(path);
+    });
+}
+
 export async function POST(req: Request) {
   const apiKey = extractBearer(req);
   if (!apiKey) {
@@ -83,8 +98,12 @@ export async function POST(req: Request) {
     existing.map((m) => [`${m.method} ${m.path}`, m]),
   );
 
-  // Upsert route yang masuk. Route baru -> create PAUSED. Route lama -> cuma
-  // sentuh lastSeenAt + un-archive (JANGAN timpa setting user).
+  // Auto-approve: route baru yang match pattern & TIDAK berparam langsung aktif.
+  // Route berparam (":id") selalu manual -- gak aman nebak sample value-nya.
+  const effectiveBaseUrl = baseUrl ?? project.baseUrl;
+
+  // Upsert route yang masuk. Route baru -> create PAUSED (kecuali auto-approve).
+  // Route lama -> cuma sentuh lastSeenAt + un-archive (JANGAN timpa setting user).
   for (const [key, r] of incoming) {
     const found = existingByKey.get(key);
     if (found) {
@@ -93,6 +112,11 @@ export async function POST(req: Request) {
         data: { lastSeenAt: seenAt, archivedAt: null },
       });
     } else {
+      const hasParam = r.path.includes(":");
+      const autoApprove =
+        !hasParam && effectiveBaseUrl && matchesAutoApprove(r.path, project.autoApprovePatterns);
+      const url = autoApprove ? effectiveBaseUrl!.replace(/\/$/, "") + r.path : null;
+
       await prisma.monitor.create({
         data: {
           userId: project.userId,
@@ -101,8 +125,8 @@ export async function POST(req: Request) {
           name: `${r.method} ${r.path}`,
           path: r.path,
           method: r.method,
-          url: null, // belum bisa di-ping sampai user approve + isi sampleUrl
-          paused: true,
+          url, // auto-approve terisi; kalau tidak, null sampai user approve
+          paused: !autoApprove,
           lastSeenAt: seenAt,
         },
       });
