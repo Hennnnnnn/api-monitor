@@ -9,6 +9,8 @@ const patchSchema = z.object({
   // Approve route discovered: isi url konkret yang aman di-ping (+ simpan sampleUrl).
   url: z.string().url("URL tidak valid").optional(),
   sampleUrl: z.string().url().optional(),
+  expectedStatus: z.number().int().min(100).max(599).optional(),
+  timeoutMs: z.number().int().min(1000).max(60000).optional(),
 });
 
 export async function PATCH(
@@ -32,10 +34,14 @@ export async function PATCH(
     status?: "PAUSED" | "PENDING";
     url?: string;
     sampleUrl?: string;
+    expectedStatus?: number;
+    timeoutMs?: number;
   } = {};
   if (parsed.data.isPublic !== undefined) data.isPublic = parsed.data.isPublic;
   if (parsed.data.url !== undefined) data.url = parsed.data.url;
   if (parsed.data.sampleUrl !== undefined) data.sampleUrl = parsed.data.sampleUrl;
+  if (parsed.data.expectedStatus !== undefined) data.expectedStatus = parsed.data.expectedStatus;
+  if (parsed.data.timeoutMs !== undefined) data.timeoutMs = parsed.data.timeoutMs;
   if (parsed.data.paused !== undefined) {
     data.paused = parsed.data.paused;
     // pause -> status PAUSED; resume -> PENDING biar worker cek ulang.

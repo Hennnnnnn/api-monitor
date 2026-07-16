@@ -13,6 +13,8 @@ type Route = {
   status: string;
   archived: boolean;
   hasParam: boolean;
+  expectedStatus: number;
+  timeoutMs: number;
 };
 
 // Gabung baseUrl + path jadi tebakan url ping. Route berparam disisakan buat
@@ -35,14 +37,24 @@ export function RoutesManager({
   const [error, setError] = useState<Record<string, string>>({});
   // Draft url per-route yang lagi diedit.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [statusDrafts, setStatusDrafts] = useState<Record<string, string>>({});
+  const [timeoutDrafts, setTimeoutDrafts] = useState<Record<string, string>>({});
 
   function draftFor(r: Route): string {
     return drafts[r.id] ?? r.url ?? guessUrl(baseUrl, r.path);
   }
+  function statusDraftFor(r: Route): string {
+    return statusDrafts[r.id] ?? String(r.expectedStatus);
+  }
+  function timeoutDraftFor(r: Route): string {
+    return timeoutDrafts[r.id] ?? String(r.timeoutMs);
+  }
 
-  // Approve/aktifkan: simpan url + sampleUrl, lalu unpause.
+  // Approve/aktifkan: simpan url + sampleUrl + expectedStatus/timeoutMs, lalu unpause.
   async function onActivate(r: Route) {
     const url = draftFor(r).trim();
+    const expectedStatus = Number(statusDraftFor(r));
+    const timeoutMs = Number(timeoutDraftFor(r));
     setBusy(r.id);
     setError((e) => ({ ...e, [r.id]: "" }));
 
@@ -52,6 +64,8 @@ export function RoutesManager({
       body: JSON.stringify({
         url,
         sampleUrl: r.hasParam ? url : undefined,
+        expectedStatus,
+        timeoutMs,
         paused: false,
       }),
     });
@@ -125,7 +139,7 @@ export function RoutesManager({
               </span>
             </div>
 
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div className="mt-2 flex flex-wrap items-end gap-2">
               <input
                 value={draftFor(r)}
                 onChange={(e) =>
@@ -134,6 +148,34 @@ export function RoutesManager({
                 placeholder="https://api.contoh.com/users/123"
                 className="field flex-1 !py-1.5 font-mono text-xs"
               />
+              <label className="flex flex-col gap-0.5">
+                <span className="text-[10px] leading-none text-neutral-400">
+                  status sukses
+                </span>
+                <input
+                  value={statusDraftFor(r)}
+                  onChange={(e) =>
+                    setStatusDrafts((d) => ({ ...d, [r.id]: e.target.value }))
+                  }
+                  title="HTTP status yang dianggap sukses (mis. 200)"
+                  placeholder="200"
+                  className="field !w-16 !py-1.5 font-mono text-xs"
+                />
+              </label>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-[10px] leading-none text-neutral-400">
+                  timeout (ms)
+                </span>
+                <input
+                  value={timeoutDraftFor(r)}
+                  onChange={(e) =>
+                    setTimeoutDrafts((d) => ({ ...d, [r.id]: e.target.value }))
+                  }
+                  title="Batas waktu tunggu respons sebelum dianggap down (milidetik)"
+                  placeholder="10000"
+                  className="field !w-20 !py-1.5 font-mono text-xs"
+                />
+              </label>
               {r.paused ? (
                 <button
                   onClick={() => onActivate(r)}
