@@ -72,4 +72,4 @@ ApiMonitorModule.forRoot({
 - Jalan sekali di `onApplicationBootstrap` (setelah semua module lain init).
 - Scan route via `DiscoveryService`/`Reflector` — baca metadata decorator, bukan `_router.stack`. Support `GET`/`POST`/`PUT`/`DELETE`/`PATCH`. `@All`/wildcard di-skip.
 - De-bounce: cuma kirim ulang kalau daftar route berubah dari kirim terakhir (hash-based), biar gak spam tiap restart.
-- Global prefix (`app.setGlobalPrefix(...)`) TIDAK ke-detect otomatis — path yang dikirim relatif ke controller aja. Isi manual di dashboard pas approve sample URL.
+- Global prefix (`app.setGlobalPrefix(...)`) ke-detect otomatis lewat `ApplicationConfig` — path yang dikirim sudah termasuk prefix, gak perlu isi manual lagi. Versioning (`enableVersioning`) belum didukung.

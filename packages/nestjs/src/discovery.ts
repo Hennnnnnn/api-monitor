@@ -1,5 +1,10 @@
 import "reflect-metadata";
-import { DiscoveryService, MetadataScanner, Reflector } from "@nestjs/core";
+import {
+  ApplicationConfig,
+  DiscoveryService,
+  MetadataScanner,
+  Reflector,
+} from "@nestjs/core";
 import { Injectable } from "@nestjs/common";
 import { RequestMethod } from "@nestjs/common";
 import type { HttpMethod, Route } from "./types";
@@ -25,8 +30,8 @@ function joinPath(controllerPath: string, methodPath: string): string {
 
 /**
  * Baca semua @Controller/@Get/@Post/dst via DiscoveryService + Reflector.
- * TIDAK baca global prefix / versioning (NestJS gak expose itu via API publik) —
- * path yang dihasilkan relatif ke controller. User isi prefix manual di sample URL.
+ * Global prefix (app.setGlobalPrefix) dibaca dari ApplicationConfig runtime —
+ * gak perlu user isi manual lagi. Versioning tetap tidak didukung.
  */
 @Injectable()
 export class RouteDiscovery {
@@ -34,10 +39,12 @@ export class RouteDiscovery {
     private readonly discoveryService: DiscoveryService,
     private readonly metadataScanner: MetadataScanner,
     private readonly reflector: Reflector,
+    private readonly applicationConfig: ApplicationConfig,
   ) {}
 
   discover(): Route[] {
     const controllers = this.discoveryService.getControllers();
+    const globalPrefix = this.applicationConfig.getGlobalPrefix();
     const out: Route[] = [];
 
     for (const wrapper of controllers) {
@@ -67,7 +74,10 @@ export class RouteDiscovery {
 
         const paths = Array.isArray(methodPath) ? methodPath : [methodPath];
         for (const p of paths) {
-          out.push({ method, path: joinPath(controllerPath, p) });
+          out.push({
+            method,
+            path: joinPath(globalPrefix, joinPath(controllerPath, p)),
+          });
         }
       }
     }
