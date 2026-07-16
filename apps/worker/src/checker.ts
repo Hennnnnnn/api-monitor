@@ -11,6 +11,13 @@ type Probe = {
 // Satu kali request HTTP ke endpoint, dengan timeout.
 async function probe(monitor: Monitor): Promise<Probe> {
   const start = Date.now();
+
+  // Guard: monitor tanpa url (route discovered belum di-approve) tidak bisa di-ping.
+  // Worker sudah memfilter ini, tapi jaga-jaga agar tidak fetch(null).
+  if (!monitor.url) {
+    return { ok: false, statusCode: null, responseMs: 0, error: "URL belum diisi" };
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), monitor.timeoutMs);
 

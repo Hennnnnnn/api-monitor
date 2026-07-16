@@ -8,8 +8,11 @@ const TICK_MS = Number(process.env.WORKER_TICK_MS ?? 15000);
 async function tick(): Promise<void> {
   const now = Date.now();
 
+  // Hanya monitor aktif yang punya target ping konkret.
+  // Skip: paused, archived (route hilang dari deploy), dan discovered yang
+  // belum di-approve (url masih null).
   const candidates = await prisma.monitor.findMany({
-    where: { paused: false },
+    where: { paused: false, archivedAt: null, url: { not: null } },
   });
 
   const due = candidates.filter((m) => {

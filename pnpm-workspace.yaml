@@ -2,6 +2,14 @@ packages:
   - "apps/*"
   - "packages/*"
 
+allowBuilds:
+  '@nestjs/core': true
+  '@prisma/client': true
+  '@prisma/engines': true
+  esbuild: true
+  prisma: true
+  sharp: true
+
 # Package yang boleh menjalankan build/postinstall script.
 # Prisma butuh ini buat download query engine; esbuild/sharp buat binary-nya.
 onlyBuiltDependencies:

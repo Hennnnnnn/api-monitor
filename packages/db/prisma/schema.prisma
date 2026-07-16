@@ -28,6 +28,7 @@ model User {
   monitors Monitor[]
   channels NotificationChannel[]
   payments Payment[]
+  projects Project[]
 
   // auth
   sessions Session[]
@@ -105,10 +106,31 @@ model Verification {
   @@index([identifier])
 }
 
+// Satu aplikasi milik user yang install SDK. apiKey dipakai package buat ingest route.
+// apiKey disimpan HASH (SHA-256), plaintext ditampilkan ke user sekali saat generate.
+model Project {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  baseUrl    String? // host publik app mereka, mis. https://api.client.com
+  apiKeyHash String    @unique // SHA-256 dari apiKey
+  keyPrefix  String // beberapa char awal apiKey buat identifikasi di UI (bukan rahasia)
+  lastSeenAt DateTime? // terakhir kali package kirim ingest
+  createdAt  DateTime  @default(now())
+
+  monitors Monitor[]
+
+  @@index([userId])
+}
+
 enum MonitorMethod {
   GET
   POST
   HEAD
+  PUT
+  DELETE
+  PATCH
 }
 
 enum MonitorStatus {
@@ -118,12 +140,24 @@ enum MonitorStatus {
   PAUSED
 }
 
+// Asal monitor: dibuat manual di dashboard, atau ditemukan otomatis oleh SDK.
+enum MonitorSource {
+  MANUAL
+  DISCOVERED
+}
+
 model Monitor {
   id             String        @id @default(cuid())
   userId         String
   user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId      String? // null = dibuat manual di luar project
+  project        Project?      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  source         MonitorSource @default(MANUAL)
   name           String
-  url            String
+  // url = target ping konkret. Route DISCOVERED belum punya url sampai user isi sampleUrl.
+  url            String?
+  path           String? // template route dari SDK, mis. /users/:id
+  sampleUrl      String? // nilai konkret yang aman di-ping buat route berparam
   method         MonitorMethod @default(GET)
   intervalSec    Int           @default(300) // seberapa sering dicek
   expectedStatus Int           @default(200)
@@ -132,12 +166,16 @@ model Monitor {
   paused         Boolean       @default(false)
   isPublic       Boolean       @default(false) // tampil di status page publik
   lastCheckedAt  DateTime?
+  lastSeenAt     DateTime? // terakhir route ini muncul di ingest SDK
+  archivedAt     DateTime? // route hilang dari deploy terbaru (soft, reversible)
   createdAt      DateTime      @default(now())
 
   checks    Check[]
   incidents Incident[]
 
+  @@unique([projectId, method, path], name: "project_route") // dedup ingest Q4
   @@index([userId])
+  @@index([projectId])
 }
 
 // Log tiap kali monitor di-ping.

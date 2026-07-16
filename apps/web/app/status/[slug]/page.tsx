@@ -43,7 +43,7 @@ export default async function PublicStatusPage({
   if (!user) notFound();
 
   const monitors = await prisma.monitor.findMany({
-    where: { userId: user.id, isPublic: true },
+    where: { userId: user.id, isPublic: true, archivedAt: null },
     orderBy: { createdAt: "asc" },
     select: { id: true, name: true, status: true },
   });

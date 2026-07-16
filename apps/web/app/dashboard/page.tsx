@@ -12,8 +12,10 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
   const user = await requireUser();
 
+  // Dashboard utama tampil monitor yang punya target ping; route discovered yang
+  // belum di-approve (url null) & yang diarsipkan diurus di halaman project.
   const monitors = await prisma.monitor.findMany({
-    where: { userId: user.id },
+    where: { userId: user.id, archivedAt: null, url: { not: null } },
     orderBy: { createdAt: "desc" },
     include: { checks: { orderBy: { checkedAt: "desc" }, take: 1 } },
   });
@@ -30,6 +32,7 @@ export default async function DashboardPage() {
           <span className="text-lg font-bold tracking-tight">API Monitor</span>
         </Link>
         <div className="flex items-center gap-1">
+          <Link href="/projects" className="nav-link">Projects</Link>
           <Link href="/billing" className="nav-link">Paket</Link>
           <Link href="/status-page" className="nav-link">Status Page</Link>
           <Link href="/notifications" className="nav-link">Notifikasi</Link>
