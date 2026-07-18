@@ -41,7 +41,9 @@ export async function POST(req: Request) {
 
   // Enforcement paket: batas jumlah monitor & interval minimum.
   const { tier, limits } = await getPlanState(session.user.id);
-  const count = await prisma.monitor.count({ where: { userId: session.user.id } });
+  const count = await prisma.monitor.count({
+    where: { userId: session.user.id, url: { not: null }, archivedAt: null },
+  });
   if (count >= limits.maxMonitors) {
     return NextResponse.json(
       {

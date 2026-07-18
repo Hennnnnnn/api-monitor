@@ -27,40 +27,54 @@ export async function PATCH(
   }
 
   // Guard kepemilikan.
-  const owned = await prisma.project.findFirst({
+  const project = await prisma.project.findFirst({
     where: { id, userId: session.user.id },
     select: { id: true },
   });
-  if (!owned) {
+  if (!project) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const data: {
-    name?: string;
-    baseUrl?: string | null;
-    autoApprovePatterns?: string | null;
-    apiKeyHash?: string;
-    keyPrefix?: string;
-  } = {};
-  if (parsed.data.name !== undefined) data.name = parsed.data.name;
-  if (parsed.data.baseUrl !== undefined) data.baseUrl = parsed.data.baseUrl || null;
+  // Project-level fields.
+  const projectData: { name?: string; autoApprovePatterns?: string | null } = {};
+  if (parsed.data.name !== undefined) projectData.name = parsed.data.name;
   if (parsed.data.autoApprovePatterns !== undefined)
-    data.autoApprovePatterns = parsed.data.autoApprovePatterns || null;
+    projectData.autoApprovePatterns = parsed.data.autoApprovePatterns || null;
 
-  // Rotasi key: invalidate key lama, kembalikan plaintext baru sekali.
+  // Environment-level fields (update first env).
+  const envData: { baseUrl?: string | null; apiKeyHash?: string; keyPrefix?: string } = {};
+  if (parsed.data.baseUrl !== undefined) envData.baseUrl = parsed.data.baseUrl || null;
+
   let newKey: string | undefined;
   if (parsed.data.rotateKey) {
     const key = generateApiKey();
-    data.apiKeyHash = key.hash;
-    data.keyPrefix = key.keyPrefix;
+    envData.apiKeyHash = key.hash;
+    envData.keyPrefix = key.keyPrefix;
     newKey = key.plaintext;
   }
 
-  if (Object.keys(data).length === 0) {
+  const hasProjectChanges = Object.keys(projectData).length > 0;
+  const hasEnvChanges = Object.keys(envData).length > 0;
+
+  if (!hasProjectChanges && !hasEnvChanges) {
     return NextResponse.json({ error: "Tak ada perubahan." }, { status: 400 });
   }
 
-  await prisma.project.update({ where: { id }, data });
+  await prisma.$transaction(async (tx) => {
+    if (hasProjectChanges) {
+      await tx.project.update({ where: { id }, data: projectData });
+    }
+    if (hasEnvChanges) {
+      const env = await tx.environment.findFirst({
+        where: { projectId: id },
+        orderBy: { createdAt: "asc" },
+      });
+      if (env) {
+        await tx.environment.update({ where: { id: env.id }, data: envData });
+      }
+    }
+  });
+
   return NextResponse.json({ ok: true, ...(newKey ? { apiKey: newKey } : {}) });
 }
 

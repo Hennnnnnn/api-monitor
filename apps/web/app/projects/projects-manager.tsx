@@ -4,13 +4,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-type Project = {
-  id: string;
+type Env = {
   name: string;
   baseUrl: string | null;
   keyPrefix: string;
   monitorCount: number;
   lastSeenAt: string | null;
+};
+
+type Project = {
+  id: string;
+  name: string;
+  autoApprovePatterns: string | null;
+  envs: Env[];
 };
 
 export function ProjectsManager({
@@ -139,47 +145,52 @@ export function ProjectsManager({
         </p>
       ) : (
         <ul className="flex flex-col gap-2">
-          {initialProjects.map((p) => (
-            <li
-              key={p.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900/50"
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <Link href={`/projects/${p.id}`} className="font-semibold hover:underline">
-                    {p.name}
-                  </Link>
-                  <span className="rounded bg-neutral-100 px-2 py-0.5 font-mono text-xs text-neutral-500 dark:bg-neutral-800">
-                    {p.keyPrefix}…
-                  </span>
+          {initialProjects.map((p) => {
+            const primaryEnv = p.envs[0];
+            return (
+              <li
+                key={p.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900/50"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Link href={`/projects/${p.id}`} className="font-semibold hover:underline">
+                      {p.name}
+                    </Link>
+                    {primaryEnv && (
+                      <span className="rounded bg-neutral-100 px-2 py-0.5 font-mono text-xs text-neutral-500 dark:bg-neutral-800">
+                        {primaryEnv.keyPrefix}…
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-xs text-neutral-500">
+                    {p.envs.reduce((sum, e) => sum + e.monitorCount, 0)} route
+                    {primaryEnv?.baseUrl ? ` · ${primaryEnv.baseUrl}` : ""}
+                    {primaryEnv?.lastSeenAt
+                      ? ` · aktif ${new Date(primaryEnv.lastSeenAt).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" })}`
+                      : " · belum ada ingest"}
+                  </p>
                 </div>
-                <p className="mt-0.5 text-xs text-neutral-500">
-                  {p.monitorCount} route
-                  {p.baseUrl ? ` · ${p.baseUrl}` : ""}
-                  {p.lastSeenAt
-                    ? ` · aktif ${new Date(p.lastSeenAt).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" })}`
-                    : " · belum ada ingest"}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <Link href={`/projects/${p.id}`} className="btn-secondary !px-3 !py-1.5 text-xs">
-                  Lihat route
-                </Link>
-                <button
-                  onClick={() => onRotate(p.id, p.name)}
-                  className="btn-secondary !px-3 !py-1.5 text-xs"
-                >
-                  Rotasi key
-                </button>
-                <button
-                  onClick={() => onDelete(p.id)}
-                  className="btn-danger !px-3 !py-1.5 text-xs"
-                >
-                  Hapus
-                </button>
-              </div>
-            </li>
-          ))}
+                <div className="flex gap-2">
+                  <Link href={`/projects/${p.id}`} className="btn-secondary !px-3 !py-1.5 text-xs">
+                    Lihat route
+                  </Link>
+                  <button
+                    onClick={() => onRotate(p.id, p.name)}
+                    className="btn-secondary !px-3 !py-1.5 text-xs"
+                  >
+                    Rotasi key
+                  </button>
+                  <button
+                    onClick={() => onDelete(p.id)}
+                    className="btn-danger !px-3 !py-1.5 text-xs"
+                  >
+                    Hapus
+                  </button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

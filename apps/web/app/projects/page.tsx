@@ -11,11 +11,22 @@ export default async function ProjectsPage() {
   const projects = await prisma.project.findMany({
     where: { userId: user.id },
     orderBy: { createdAt: "desc" },
-    include: { _count: { select: { monitors: true } } },
+    include: {
+      environments: {
+        select: {
+          name: true,
+          baseUrl: true,
+          keyPrefix: true,
+          lastSeenAt: true,
+          _count: { select: { monitors: true } },
+        },
+        orderBy: { createdAt: "asc" },
+      },
+    },
   });
 
   return (
-    <main className="mx-auto max-w-2xl px-6 py-10">
+    <main className="mx-auto max-w-3xl px-6 py-10">
       <header className="mb-8">
         <Link href="/dashboard" className="text-sm text-neutral-500 hover:underline">
           ← Dashboard
@@ -30,10 +41,14 @@ export default async function ProjectsPage() {
         initialProjects={projects.map((p) => ({
           id: p.id,
           name: p.name,
-          baseUrl: p.baseUrl,
-          keyPrefix: p.keyPrefix,
-          monitorCount: p._count.monitors,
-          lastSeenAt: p.lastSeenAt?.toISOString() ?? null,
+          autoApprovePatterns: p.autoApprovePatterns,
+          envs: p.environments.map((e) => ({
+            name: e.name,
+            baseUrl: e.baseUrl,
+            keyPrefix: e.keyPrefix,
+            monitorCount: e._count.monitors,
+            lastSeenAt: e.lastSeenAt?.toISOString() ?? null,
+          })),
         }))}
       />
     </main>

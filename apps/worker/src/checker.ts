@@ -1,4 +1,5 @@
 import { prisma, type Monitor } from "@api-monitor/db";
+import got, { TimeoutError } from "got";
 import { notify } from "./notify.js";
 
 type Probe = {
@@ -6,57 +7,65 @@ type Probe = {
   statusCode: number | null;
   responseMs: number;
   error: string | null;
+  dnsMs: number | null;
+  tcpMs: number | null;
+  tlsMs: number | null;
+  ttfbMs: number | null;
+  totalMs: number | null;
 };
 
-// Satu kali request HTTP ke endpoint, dengan timeout.
 async function probe(monitor: Monitor): Promise<Probe> {
-  const start = Date.now();
-
-  // Guard: monitor tanpa url (route discovered belum di-approve) tidak bisa di-ping.
-  // Worker sudah memfilter ini, tapi jaga-jaga agar tidak fetch(null).
   if (!monitor.url) {
-    return { ok: false, statusCode: null, responseMs: 0, error: "URL belum diisi" };
+    return { ok: false, statusCode: null, responseMs: 0, error: "URL belum diisi", dnsMs: null, tcpMs: null, tlsMs: null, ttfbMs: null, totalMs: null };
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), monitor.timeoutMs);
-
   try {
-    const res = await fetch(monitor.url, {
+    const res = await got(monitor.url, {
       method: monitor.method,
-      signal: controller.signal,
-      redirect: "follow",
+      timeout: { request: monitor.timeoutMs },
+      retry: { limit: 0 },
+      throwHttpErrors: false,
+      followRedirect: true,
     });
+
+    const p = res.timings.phases;
+    const ok = res.statusCode === monitor.expectedStatus;
+
     return {
-      ok: res.status === monitor.expectedStatus,
-      statusCode: res.status,
-      responseMs: Date.now() - start,
-      error:
-        res.status === monitor.expectedStatus
-          ? null
-          : `Status ${res.status}, harusnya ${monitor.expectedStatus}`,
+      ok,
+      statusCode: res.statusCode,
+      responseMs: Math.round(p.total ?? Date.now()),
+      error: ok ? null : `Status ${res.statusCode}, harusnya ${monitor.expectedStatus}`,
+      dnsMs: p.dns ?? null,
+      tcpMs: p.tcp ?? null,
+      tlsMs: p.tls ?? null,
+      ttfbMs: p.firstByte ?? null,
+      totalMs: p.total ?? null,
     };
   } catch (err) {
-    const isTimeout = err instanceof Error && err.name === "AbortError";
+    const isTimeout = err instanceof TimeoutError;
+    const partial = err instanceof Error && "timings" in err
+      ? (err as { timings: { phases: Record<string, number> } }).timings.phases
+      : null;
+
     return {
       ok: false,
       statusCode: null,
-      responseMs: Date.now() - start,
+      responseMs: Date.now(),
       error: isTimeout
         ? `Timeout (> ${monitor.timeoutMs}ms)`
         : err instanceof Error
           ? err.message
           : "Request gagal",
+      dnsMs: partial?.dns ?? null,
+      tcpMs: partial?.tcp ?? null,
+      tlsMs: partial?.tls ?? null,
+      ttfbMs: partial?.firstByte ?? null,
+      totalMs: partial?.total ?? null,
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
-/**
- * Cek satu monitor: rekam hasil, update status, buka/tutup incident,
- * dan trigger notifikasi HANYA saat status berubah (up<->down).
- */
 export async function checkMonitor(monitor: Monitor): Promise<void> {
   const result = await probe(monitor);
   const newStatus = result.ok ? "UP" : "DOWN";
@@ -68,6 +77,11 @@ export async function checkMonitor(monitor: Monitor): Promise<void> {
       statusCode: result.statusCode,
       responseMs: result.responseMs,
       error: result.error,
+      dnsMs: result.dnsMs,
+      tcpMs: result.tcpMs,
+      tlsMs: result.tlsMs,
+      ttfbMs: result.ttfbMs,
+      totalMs: result.totalMs,
     },
   });
 
@@ -76,7 +90,6 @@ export async function checkMonitor(monitor: Monitor): Promise<void> {
     data: { status: newStatus, lastCheckedAt: new Date() },
   });
 
-  // Deteksi transisi. PENDING (baru dibuat) tidak dianggap perubahan dari UP.
   const wasDown = monitor.status === "DOWN";
   const justWentDown = newStatus === "DOWN" && !wasDown;
   const justRecovered = newStatus === "UP" && wasDown;

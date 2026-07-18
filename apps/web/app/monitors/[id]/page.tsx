@@ -4,7 +4,7 @@ import { prisma } from "@api-monitor/db";
 import { requireUser } from "@/lib/session";
 import { StatusBadge } from "@/components/status-badge";
 import { FadeIn, Stagger, StaggerItem } from "@/components/motion";
-import { ResponseChart, UptimeBar, type CheckPoint } from "./charts";
+import { ResponseChart, TimingBreakdown, UptimeBar, type CheckPoint } from "./charts";
 import { MonitorActions } from "./monitor-actions";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +53,19 @@ export default async function MonitorDetailPage({
       where: { monitorId: id },
       orderBy: { checkedAt: "desc" },
       take: 60,
+      select: {
+        id: true,
+        ok: true,
+        statusCode: true,
+        responseMs: true,
+        error: true,
+        dnsMs: true,
+        tcpMs: true,
+        tlsMs: true,
+        ttfbMs: true,
+        totalMs: true,
+        checkedAt: true,
+      },
     }),
     prisma.check.count({ where: { monitorId: id, checkedAt: { gte: since24 } } }),
     prisma.check.count({ where: { monitorId: id, ok: true, checkedAt: { gte: since24 } } }),
@@ -76,6 +89,11 @@ export default async function MonitorDetailPage({
     ms: c.responseMs,
     code: c.statusCode,
     error: c.error,
+    dns: c.dnsMs,
+    tcp: c.tcpMs,
+    tls: c.tlsMs,
+    ttfb: c.ttfbMs,
+    total: c.totalMs,
   }));
 
   const avgResp = avg24._avg.responseMs;
@@ -130,6 +148,16 @@ export default async function MonitorDetailPage({
           </StaggerItem>
         ))}
       </Stagger>
+
+      {/* Network timing breakdown */}
+      <section className="mb-10">
+        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-400">
+          Network — DNS / TCP / TLS / TTFB
+        </h2>
+        <div className="card p-5">
+          <TimingBreakdown points={points} />
+        </div>
+      </section>
 
       {/* Uptime timeline */}
       <section className="mb-10">
@@ -200,6 +228,9 @@ export default async function MonitorDetailPage({
                 <th className="px-3 py-2 font-medium">Waktu</th>
                 <th className="px-3 py-2 font-medium">Status</th>
                 <th className="px-3 py-2 font-medium">HTTP</th>
+                <th className="px-3 py-2 font-medium tabular-nums">DNS</th>
+                <th className="px-3 py-2 font-medium tabular-nums">TLS</th>
+                <th className="px-3 py-2 font-medium tabular-nums">TTFB</th>
                 <th className="px-3 py-2 font-medium tabular-nums">Response</th>
                 <th className="px-3 py-2 font-medium">Catatan</th>
               </tr>
@@ -216,6 +247,9 @@ export default async function MonitorDetailPage({
                     </span>
                   </td>
                   <td className="px-3 py-2 tabular-nums">{c.statusCode ?? "—"}</td>
+                  <td className="px-3 py-2 tabular-nums">{c.dnsMs != null ? `${c.dnsMs.toFixed(1)} ms` : "—"}</td>
+                  <td className="px-3 py-2 tabular-nums">{c.tlsMs != null ? `${c.tlsMs.toFixed(1)} ms` : "—"}</td>
+                  <td className="px-3 py-2 tabular-nums">{c.ttfbMs != null ? `${c.ttfbMs.toFixed(1)} ms` : "—"}</td>
                   <td className="px-3 py-2 tabular-nums">{c.responseMs != null ? `${c.responseMs} ms` : "—"}</td>
                   <td className="px-3 py-2 text-neutral-400">{c.error ?? ""}</td>
                 </tr>

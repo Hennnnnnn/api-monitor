@@ -17,7 +17,17 @@ export async function GET() {
   const projects = await prisma.project.findMany({
     where: { userId: session.user.id },
     orderBy: { createdAt: "desc" },
-    include: { _count: { select: { monitors: true } } },
+    include: {
+      environments: {
+        select: {
+          name: true,
+          baseUrl: true,
+          keyPrefix: true,
+          lastSeenAt: true,
+          _count: { select: { monitors: true } },
+        },
+      },
+    },
   });
   return NextResponse.json(projects);
 }
@@ -37,14 +47,20 @@ export async function POST(req: Request) {
   }
 
   const key = generateApiKey();
-  const project = await prisma.project.create({
-    data: {
-      userId: session.user.id,
-      name: parsed.data.name,
-      baseUrl: parsed.data.baseUrl || null,
-      apiKeyHash: key.hash,
-      keyPrefix: key.keyPrefix,
-    },
+  const project = await prisma.$transaction(async (tx) => {
+    const p = await tx.project.create({
+      data: { userId: session.user.id, name: parsed.data.name },
+    });
+    await tx.environment.create({
+      data: {
+        projectId: p.id,
+        name: "production",
+        apiKeyHash: key.hash,
+        keyPrefix: key.keyPrefix,
+        baseUrl: parsed.data.baseUrl || null,
+      },
+    });
+    return p;
   });
 
   // plaintext key HANYA dikirim sekali di sini; setelah ini tak bisa dilihat lagi.

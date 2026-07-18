@@ -18,12 +18,20 @@ export default async function ProjectDetailPage({
   const project = await prisma.project.findFirst({
     where: { id, userId: user.id },
     include: {
-      monitors: {
-        orderBy: [{ archivedAt: "asc" }, { method: "asc" }, { path: "asc" }],
+      environments: {
+        include: {
+          monitors: {
+            orderBy: [{ archivedAt: "asc" }, { method: "asc" }, { path: "asc" }],
+          },
+        },
+        orderBy: { createdAt: "asc" },
       },
     },
   });
   if (!project) notFound();
+
+  const primaryEnv = project.environments[0];
+  const allMonitors = project.environments.flatMap((e) => e.monitors);
 
   return (
     <main className="mx-auto max-w-3xl px-6 py-10">
@@ -33,8 +41,8 @@ export default async function ProjectDetailPage({
         </Link>
         <h1 className="mt-2 text-2xl font-bold">{project.name}</h1>
         <p className="text-sm text-neutral-500">
-          {project.baseUrl ?? "Base URL belum diset"} ·{" "}
-          {project.monitors.length} route ditemukan
+          {primaryEnv?.baseUrl ?? "Base URL belum diset"} ·{" "}
+          {allMonitors.length} route ditemukan
         </p>
       </header>
 
@@ -44,8 +52,8 @@ export default async function ProjectDetailPage({
       />
 
       <RoutesManager
-        baseUrl={project.baseUrl}
-        routes={project.monitors.map((m) => ({
+        baseUrl={primaryEnv?.baseUrl ?? null}
+        routes={allMonitors.map((m) => ({
           id: m.id,
           method: m.method,
           path: m.path,

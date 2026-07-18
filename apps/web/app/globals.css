@@ -73,6 +73,10 @@ body {
   --viz-good: #0ca30c;
   --viz-critical: #d03b3b;
   --viz-series: #2a78d6;
+  --viz-dns: #60a5fa;
+  --viz-tcp: #34d399;
+  --viz-tls: #f59e0b;
+  --viz-ttfb: #8b5cf6;
 }
 @media (prefers-color-scheme: dark) {
   .viz-root {
@@ -85,5 +89,9 @@ body {
     --viz-good: #0ca30c;
     --viz-critical: #d03b3b;
     --viz-series: #3987e5;
+    --viz-dns: #60a5fa;
+    --viz-tcp: #34d399;
+    --viz-tls: #f59e0b;
+    --viz-ttfb: #8b5cf6;
   }
 }

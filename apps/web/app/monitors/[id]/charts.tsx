@@ -8,6 +8,11 @@ export type CheckPoint = {
   ms: number | null;
   code: number | null;
   error: string | null;
+  dns: number | null;
+  tcp: number | null;
+  tls: number | null;
+  ttfb: number | null;
+  total: number | null;
 };
 
 function fmtTime(iso: string): string {
@@ -172,6 +177,153 @@ export function ResponseChart({ points }: { points: CheckPoint[] }) {
           <div style={{ color: active.ok ? "var(--viz-good)" : "var(--viz-critical)" }}>
             {active.ok ? `UP · HTTP ${active.code}` : `DOWN · ${active.error ?? "gagal"}`}
           </div>
+        </Tooltip>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Network timing breakdown: stacked bar DNS / TCP / TLS / TTFB ---------- */
+export function TimingBreakdown({ points }: { points: CheckPoint[] }) {
+  const [hover, setHover] = useState<number | null>(null);
+
+  if (points.length === 0) {
+    return <EmptyChart label="Belum ada data timing." />;
+  }
+
+  const n = points.length;
+  const hasAny = points.some((p) => p.total != null);
+  if (!hasAny) {
+    return <EmptyChart label="Timing belum tersedia (upgrade worker)." />;
+  }
+
+  const maxTotal = Math.max(...points.map((p) => p.total ?? 0), 1);
+  const active = hover !== null ? points[hover] : null;
+
+  const segments: { key: string; label: string; cssVar: string }[] = [
+    { key: "dns", label: "DNS", cssVar: "var(--viz-dns)" },
+    { key: "tcp", label: "TCP", cssVar: "var(--viz-tcp)" },
+    { key: "tls", label: "TLS", cssVar: "var(--viz-tls)" },
+    { key: "ttfb", label: "TTFB", cssVar: "var(--viz-ttfb)" },
+  ];
+
+  return (
+    <div className="viz-root relative">
+      <div className="relative h-80 w-full">
+        {/* gridlines */}
+        {[1, 0.75, 0.5, 0.25, 0].map((f) => (
+          <div
+            key={f}
+            className="pointer-events-none absolute inset-x-0"
+            style={{ top: `${(1 - f) * 100}%` }}
+          >
+            <div className="border-t" style={{ borderColor: "var(--viz-grid)" }} />
+            <span
+              className="absolute left-1 rounded px-1 text-xs tabular-nums"
+              style={{
+                color: "var(--viz-muted)",
+                backgroundColor: "var(--viz-surface)",
+                transform:
+                  f === 1
+                    ? "translateY(1px)"
+                    : f === 0
+                      ? "translateY(-100%)"
+                      : "translateY(-50%)",
+              }}
+            >
+              {Math.round(maxTotal * f)}ms
+            </span>
+          </div>
+        ))}
+
+        {/* stacked bars */}
+        <div className="absolute inset-0 flex items-end gap-[2px]">
+          {points.map((p, i) => {
+            if (!p.ok) {
+              return (
+                <div
+                  key={i}
+                  onMouseEnter={() => setHover(i)}
+                  onMouseLeave={() => setHover(null)}
+                  className="flex-1 rounded-t-[3px] transition-opacity"
+                  style={{
+                    height: "100%",
+                    backgroundColor: "var(--viz-critical)",
+                    opacity: hover === null || hover === i ? 1 : 0.45,
+                    minWidth: 2,
+                  }}
+                />
+              );
+            }
+
+            const total = p.total ?? 0;
+            const dns = (p.dns ?? 0) / total;
+            const tcp = (p.tcp ?? 0) / total;
+            const tls = (p.tls ?? 0) / total;
+            const ttfb = (p.ttfb ?? 0) / total;
+            const hPct = (total / maxTotal) * 100;
+
+            return (
+              <div
+                key={i}
+                onMouseEnter={() => setHover(i)}
+                onMouseLeave={() => setHover(null)}
+                className="flex-1 rounded-t-[3px] transition-opacity"
+                style={{
+                  height: `${Math.max(hPct, 1)}%`,
+                  opacity: hover === null || hover === i ? 1 : 0.45,
+                  minWidth: 2,
+                  background: [
+                    `var(--viz-ttfb) 0% ${ttfb * 100}%`,
+                    `var(--viz-tls) ${ttfb * 100}% ${(ttfb + tls) * 100}%`,
+                    `var(--viz-tcp) ${(ttfb + tls) * 100}% ${(ttfb + tls + tcp) * 100}%`,
+                    `var(--viz-dns) ${(ttfb + tls + tcp) * 100}% ${(ttfb + tls + tcp + dns) * 100}%`,
+                  ]
+                    .map((s) => `linear-gradient(to top, ${s})`)
+                    .join(", "),
+                }}
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      {/* legend + range */}
+      <div className="mt-2 flex flex-wrap items-center gap-4 text-xs" style={{ color: "var(--viz-muted)" }}>
+        {segments.map((s) => (
+          <span key={s.key} className="flex items-center gap-1.5">
+            <span className="inline-block h-2 w-2 rounded-[2px]" style={{ backgroundColor: s.cssVar }} />
+            {s.label}
+          </span>
+        ))}
+        <span className="ml-auto">{fmtTime(points[0].t)} → {fmtTime(points[n - 1].t)}</span>
+      </div>
+
+      {/* tooltip */}
+      {active && (
+        <Tooltip indexRatio={(hover! + 0.5) / n}>
+          <div className="font-medium" style={{ color: "var(--viz-ink)" }}>
+            {active.total != null ? `${Math.round(active.total)} ms total` : "—"}
+          </div>
+          <div>{fmtTime(active.t)}</div>
+          {active.ok ? (
+            <div className="space-y-0.5" style={{ color: "var(--viz-muted)" }}>
+              {segments.map((s) => {
+                const v = active[s.key as keyof CheckPoint] as number | null;
+                if (v == null) return null;
+                const pct = active.total ? ((v / active.total) * 100).toFixed(0) : "0";
+                return (
+                  <div key={s.key} className="flex gap-2 tabular-nums">
+                    <span>{s.label}</span>
+                    <span className="ml-auto font-medium">{v.toFixed(1)}ms</span>
+                    <span style={{ color: "var(--viz-muted)" }}>({pct}%)</span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div style={{ color: "var(--viz-critical)" }}>DOWN · {active.error ?? "gagal"}</div>
+          )}
         </Tooltip>
       )}
     </div>

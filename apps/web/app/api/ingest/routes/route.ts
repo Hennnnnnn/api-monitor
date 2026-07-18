@@ -55,12 +55,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Missing API key" }, { status: 401 });
   }
 
-  const project = await prisma.project.findUnique({
+  const env = await prisma.environment.findUnique({
     where: { apiKeyHash: hashApiKey(apiKey) },
+    include: { project: true },
   });
-  if (!project) {
+  if (!env) {
     return NextResponse.json({ error: "Invalid API key" }, { status: 401 });
   }
+
+  const project = env.project;
 
   // Throttle per-project (pakai monotonic-ish check; Date.now cukup di server runtime).
   const now = Date.now();
@@ -91,7 +94,7 @@ export async function POST(req: Request) {
   }
 
   const existing = await prisma.monitor.findMany({
-    where: { projectId: project.id, source: MonitorSource.DISCOVERED },
+    where: { environmentId: env.id, source: MonitorSource.DISCOVERED },
     select: { id: true, method: true, path: true },
   });
   const existingByKey = new Map(
@@ -100,7 +103,7 @@ export async function POST(req: Request) {
 
   // Auto-approve: route baru yang match pattern & TIDAK berparam langsung aktif.
   // Route berparam (":id") selalu manual -- gak aman nebak sample value-nya.
-  const effectiveBaseUrl = baseUrl ?? project.baseUrl;
+  const effectiveBaseUrl = baseUrl ?? env.baseUrl;
 
   // Upsert route yang masuk. Route baru -> create PAUSED (kecuali auto-approve).
   // Route lama -> cuma sentuh lastSeenAt + un-archive (JANGAN timpa setting user).
@@ -115,17 +118,17 @@ export async function POST(req: Request) {
       const hasParam = r.path.includes(":");
       const autoApprove =
         !hasParam && effectiveBaseUrl && matchesAutoApprove(r.path, project.autoApprovePatterns);
-      const url = autoApprove ? effectiveBaseUrl!.replace(/\/$/, "") + r.path : null;
+      const url = autoApprove ? effectiveBaseUrl.replace(/\/$/, "") + r.path : null;
 
       await prisma.monitor.create({
         data: {
           userId: project.userId,
-          projectId: project.id,
+          environmentId: env.id,
           source: MonitorSource.DISCOVERED,
           name: `${r.method} ${r.path}`,
           path: r.path,
           method: r.method,
-          url, // auto-approve terisi; kalau tidak, null sampai user approve
+          url,
           paused: !autoApprove,
           lastSeenAt: seenAt,
         },
@@ -145,10 +148,12 @@ export async function POST(req: Request) {
     });
   }
 
-  // Simpan baseUrl (kalau dikirim) + tandai project aktif.
-  await prisma.project.update({
-    where: { id: project.id },
-    data: { lastSeenAt: seenAt, ...(baseUrl ? { baseUrl } : {}) },
+  // Simpan baseUrl (kalau dikirim) + tandai environment aktif.
+  const envUpdate: Record<string, unknown> = { lastSeenAt: seenAt };
+  if (baseUrl) envUpdate.baseUrl = baseUrl;
+  await prisma.environment.update({
+    where: { id: env.id },
+    data: envUpdate,
   });
 
   return NextResponse.json({
